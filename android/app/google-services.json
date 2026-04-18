@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "881521136486",
+    "project_id": "donorlink-dbf18",
+    "storage_bucket": "donorlink-dbf18.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:881521136486:android:bab06a26d83ec89bcfeea7",
+        "android_client_info": {
+          "package_name": "donorlink.com"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDdPWoBiXN6mWTO1lczEFpf0Na04lVM63U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

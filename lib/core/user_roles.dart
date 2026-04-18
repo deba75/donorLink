@@ -1,0 +1,1 @@
+enum UserRole { donor, hospital, admin }

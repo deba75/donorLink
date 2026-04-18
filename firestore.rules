@@ -1,0 +1,96 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users collection - allow authenticated users to manage their own documents
+    match /users/{userId} {
+      // Allow reading and writing own documents (includes create, update, delete)
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    
+    // Donor profiles - allow authenticated users to manage their own profile
+    match /donor_profiles/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Allow hospitals to read donor profiles for blood requests (updated for roles array)
+      allow read: if request.auth != null && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'hospital' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles;
+    
+    // Hospital profiles - allow authenticated users to manage their own profile  
+    match /hospital_profiles/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Allow donors and other hospitals to read hospital profiles
+      allow read: if request.auth != null;
+    
+    // Admin profiles - only admins can access
+    match /admin_profiles/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Allow other admins to read admin profiles (updated for roles array)
+      allow read: if request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'admin' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles;
+    
+    // Blood requests - allow hospitals to manage their requests, donors to read
+    match /blood_requests/{requestId} {
+      // Hospital that created the request can read/write
+      allow read, write: if request.auth != null && 
+        resource.data.hospitalId == request.auth.uid;
+      // Allow creating new requests for authenticated hospitals
+      allow create: if request.auth != null && 
+        request.resource.data.hospitalId == request.auth.uid;
+      // Allow donors to read all blood requests (updated for roles array)
+      allow read: if request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'donor' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles;
+      // Allow other hospitals to read requests for donations (updated for roles array)
+      allow read: if request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'hospital' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles;
+    }
+    
+    // Blood inventory - allow hospitals to manage their own inventory
+    match /blood_inventory/{inventoryId} {
+      // Hospital that owns the inventory can read/write
+      allow read, write: if request.auth != null && 
+        resource.data.hospitalId == request.auth.uid;
+      // Allow creating new inventory items for authenticated hospitals
+      allow create: if request.auth != null && 
+        request.resource.data.hospitalId == request.auth.uid;
+      // Allow other hospitals to read inventory for blood sharing (updated for roles array)
+      allow read: if request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'hospital' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roles;
+    }
+    
+    // Donations - allow donors and hospitals to access
+    match /donations/{donationId} {
+      // Donor who made the donation can read/write
+      allow read, write: if request.auth != null && 
+        resource.data.donorId == request.auth.uid;
+      // Hospital that received the donation can read/write  
+      allow read, write: if request.auth != null && 
+        resource.data.hospitalId == request.auth.uid;
+      // Allow creating donations
+      allow create: if request.auth != null;
+    }
+    
+    // Campaigns - allow hospitals to manage their campaigns, everyone to read
+    match /campaigns/{campaignId} {
+      // Hospital that created the campaign can read/write
+      allow read, write: if request.auth != null && 
+        resource.data.hospitalId == request.auth.uid;
+      // Allow creating new campaigns for authenticated hospitals
+      allow create: if request.auth != null;
+      // Allow everyone to read campaigns
+      allow read: if request.auth != null;
+    }
+    
+    // Notifications - users can read their own notifications
+    match /notifications/{notificationId} {
+      allow read: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null;
+      // Allow system to create notifications
+      allow write: if request.auth != null;
+    }
+  }
+}

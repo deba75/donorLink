@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if user owns the document
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+    
+    // Helper function to get user role from users collection
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    
+    // Helper function to check if user is admin
+    function isAdmin() {
+      return isSignedIn() && getUserRole() == 'admin';
+    }
+    
+    // Helper function to check if user is hospital
+    function isHospital() {
+      return isSignedIn() && getUserRole() == 'hospital';
+    }
+    
+    // Helper function to check if user is donor
+    function isDonor() {
+      return isSignedIn() && getUserRole() == 'donor';
+    }
+    
+    // ===========================================
+    // USERS COLLECTION
+    // ===========================================
+    match /users/{userId} {
+      // Anyone authenticated can create their own user document during signup
+      allow create: if isSignedIn() && isOwner(userId);
+      
+      // Users can read their own data
+      allow read: if isSignedIn() && isOwner(userId);
+      
+      // Users can update their own data
+      allow update: if isSignedIn() && isOwner(userId);
+      
+      // Users can delete their own account
+      allow delete: if isSignedIn() && isOwner(userId);
+      
+      // Admins can read all users
+      allow read: if isAdmin();
+    }
+    
+    // ===========================================
+    // DONOR PROFILES COLLECTION
+    // ===========================================
+    match /donor_profiles/{donorId} {
+      // Donors can create their own profile
+      allow create: if isSignedIn() && isOwner(donorId);
+      
+      // Donors can read their own profile
+      // Hospitals can read donor profiles (for matching donors)
+      // Admins can read all donor profiles
+      allow read: if isSignedIn() && (isOwner(donorId) || isHospital() || isAdmin());
+      
+      // Donors can update their own profile
+      allow update: if isSignedIn() && isOwner(donorId);
+      
+      // Donors can delete their own profile
+      allow delete: if isSignedIn() && isOwner(donorId);
+    }
+    
+    // ===========================================
+    // HOSPITAL PROFILES COLLECTION
+    // ===========================================
+    match /hospital_profiles/{hospitalId} {
+      // Hospitals can create their own profile
+      allow create: if isSignedIn() && isOwner(hospitalId);
+      
+      // Anyone authenticated can read hospital profiles (for finding hospitals)
+      allow read: if isSignedIn();
+      
+      // Hospitals can update their own profile
+      allow update: if isSignedIn() && isOwner(hospitalId);
+      
+      // Hospitals can delete their own profile
+      allow delete: if isSignedIn() && isOwner(hospitalId);
+    }
+    
+    // ===========================================
+    // ADMIN PROFILES COLLECTION
+    // ===========================================
+    match /admin_profiles/{adminId} {
+      // Admins can create their own profile
+      allow create: if isSignedIn() && isOwner(adminId);
+      
+      // Only admins can read admin profiles
+      allow read: if isAdmin();
+      
+      // Admins can update their own profile
+      allow update: if isSignedIn() && isOwner(adminId);
+      
+      // Admins can delete their own profile
+      allow delete: if isSignedIn() && isOwner(adminId);
+    }
+    
+    // ===========================================
+    // BLOOD REQUESTS COLLECTION
+    // ===========================================
+    match /blood_requests/{requestId} {
+      // Hospitals can create blood requests
+      // Must match the hospitalId field with their auth uid
+      allow create: if isSignedIn() && 
+                      isHospital() && 
+                      request.resource.data.hospitalId == request.auth.uid;
+      
+      // Anyone authenticated can read blood requests (donors need to see them)
+      allow read: if isSignedIn();
+      
+      // Hospitals can update their own requests
+      // Admins can update any request
+      allow update: if isSignedIn() && 
+                      (resource.data.hospitalId == request.auth.uid || isAdmin());
+      
+      // Hospitals can delete their own requests
+      // Admins can delete any request
+      allow delete: if isSignedIn() && 
+                      (resource.data.hospitalId == request.auth.uid || isAdmin());
+    }
+    
+    // ===========================================
+    // DONATION RECORDS COLLECTION
+    // ===========================================
+    match /donation_records/{recordId} {
+      // Donors and hospitals can create donation records
+      allow create: if isSignedIn() && 
+                      (isDonor() || isHospital()) &&
+                      (request.resource.data.donorUid == request.auth.uid || 
+                       request.resource.data.hospitalUid == request.auth.uid);
+      
+      // Donors can read their own donation records
+      // Hospitals can read donation records for their hospital
+      // Admins can read all donation records
+      allow read: if isSignedIn() && 
+                    (resource.data.donorUid == request.auth.uid || 
+                     resource.data.hospitalUid == request.auth.uid || 
+                     isAdmin());
+      
+      // Hospitals can update donation records for their hospital
+      // Admins can update any record
+      allow update: if isSignedIn() && 
+                      (resource.data.hospitalUid == request.auth.uid || isAdmin());
+      
+      // Only admins can delete donation records (for data integrity)
+      allow delete: if isAdmin();
+    }
+    
+    // ===========================================
+    // BLOOD INVENTORY COLLECTION
+    // ===========================================
+    match /blood_inventory/{inventoryId} {
+      // Hospitals can create inventory records for themselves
+      allow create: if isSignedIn() && 
+                      isHospital() && 
+                      request.resource.data.hospitalId == request.auth.uid;
+      
+      // Anyone authenticated can read inventory (for finding available blood)
+      allow read: if isSignedIn();
+      
+      // Hospitals can update their own inventory
+      allow update: if isSignedIn() && 
+                      resource.data.hospitalId == request.auth.uid;
+      
+      // Hospitals can delete their own inventory records
+      allow delete: if isSignedIn() && 
+                      resource.data.hospitalId == request.auth.uid;
+    }
+    
+    // ===========================================
+    // CAMPAIGNS COLLECTION
+    // ===========================================
+    match /campaigns/{campaignId} {
+      // Hospitals and admins can create campaigns
+      allow create: if isSignedIn() && (isHospital() || isAdmin());
+      
+      // Anyone authenticated can read campaigns
+      allow read: if isSignedIn();
+      
+      // Campaign organizers and admins can update campaigns
+      allow update: if isSignedIn() && 
+                      (resource.data.organizerId == request.auth.uid || isAdmin());
+      
+      // Campaign organizers and admins can delete campaigns
+      allow delete: if isSignedIn() && 
+                      (resource.data.organizerId == request.auth.uid || isAdmin());
+    }
+    
+    // ===========================================
+    // NOTIFICATIONS COLLECTION
+    // ===========================================
+    match /notifications/{notificationId} {
+      // System can create notifications (typically through Cloud Functions)
+      // For now, allow any authenticated user to create
+      allow create: if isSignedIn();
+      
+      // Users can read their own notifications
+      allow read: if isSignedIn() && 
+                    resource.data.userId == request.auth.uid;
+      
+      // Users can update their own notifications (e.g., mark as read)
+      allow update: if isSignedIn() && 
+                      resource.data.userId == request.auth.uid;
+      
+      // Users can delete their own notifications
+      allow delete: if isSignedIn() && 
+                      resource.data.userId == request.auth.uid;
+    }
+    
+    // ===========================================
+    // CONNECTION TEST COLLECTION (for debugging)
+    // ===========================================
+    match /connection_test/{testId} {
+      // Any authenticated user can create test documents
+      allow create: if isSignedIn();
+      
+      // Any authenticated user can read test documents
+      allow read: if isSignedIn();
+      
+      // Any authenticated user can update test documents
+      allow update: if isSignedIn();
+      
+      // Any authenticated user can delete test documents
+      allow delete: if isSignedIn();
+    }
+  }
+}
